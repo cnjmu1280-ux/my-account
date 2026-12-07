@@ -102,12 +102,49 @@
     border: 0; border-radius: 12px; background: var(--ink); color: #fff; cursor: pointer; }
   #setup .err { color: var(--up); font-size: 12.5px; margin-top: 10px; min-height: 1em; }
   .foot a { color: var(--ink3); }
+
+  /* ---- 레이아웃 (위 기본값을 덮어씀) ---- */
+  .wrap { padding-top: 0; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px 8px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 10px; transition: box-shadow .2s; }
+  header.scrolled { box-shadow: 0 1px 0 var(--line); }
+  header .mini { display: none; font-size: 13px; font-weight: 600; margin-top: 1px; }
+  header.scrolled .stamp { display: none; }
+  header.scrolled .mini { display: block; }
+  .hero { padding: 18px 16px 14px; }
+  .hero .label { font-size: 13px; color: var(--ink3); }
+  .hero .big { font-size: 32px; margin: 2px 0 12px; }
+  .pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pill { border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 1px; background: var(--bg); }
+  .pill .k { font-size: 11.5px; color: var(--ink3); }
+  .pill .k em { font-style: normal; font-size: 10.5px; opacity: .8; }
+  .pill b { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; }
+  .pill span:last-child { font-size: 12.5px; font-weight: 600; }
+  .up-bg { background: #FFF0F1; } .down-bg { background: #EEF4FF; } .flat-bg { background: var(--bg); }
+  .strip { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .strip > div { display: flex; flex-direction: column; gap: 1px; padding: 0 4px; }
+  .strip > div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+  .strip .k { font-size: 11.5px; color: var(--ink3); }
+  .strip b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .strip .s { font-size: 11.5px; color: var(--ink3); }
+  section { margin-top: 18px; }
+  section h2 { color: var(--ink); font-size: 15px; padding: 0 2px; }
+  .chips.seg { margin-bottom: 4px; }
+  .row { padding: 13px 2px 12px; gap: 3px 10px; }
+  .row .nm { min-width: 0; }
+  .row .tk { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .val small { font-size: 12px; font-weight: 500; color: var(--ink3); margin-left: 1px; }
+  .row .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .row .wt { font-size: 12px; font-weight: 500; color: var(--ink3); }
+  .row .sub2 { white-space: nowrap; }
+  .row .day { justify-self: end; font-size: 12.5px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
+  .note { font-size: 11px; color: var(--ink3); line-height: 1.5; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div><h1>내 계좌</h1><div class="stamp" id="stamp"></div></div>
+    <div class="ttl"><h1>내 계좌</h1><div class="stamp" id="stamp"></div><div class="mini" id="mini"></div></div>
     <button class="sync" id="sync" onclick="syncNow()">지금 조회</button>
   </header>
   <div id="loading">불러오는 중…</div>
@@ -275,43 +312,60 @@ function render(d) {
   const peak = Math.max(total, ...d.history.map(r => r[1]));
   const fxPl = H.reduce((s, h) => s + (h.fxPl || 0), 0);
 
+  const dayRate = dayBase > 0 ? dayPl / dayBase : null;
+  document.getElementById('mini').innerHTML =
+    `${man(total)}원 <span class="${cls(dayPl)}">${pct(dayRate)}</span>`;
+
   let html = '';
   if (staleNote) html += `<div class="banner">${esc(staleNote)}</div>`;
   if (d.error) html += `<div class="banner">${esc(d.error)}</div>`;
-  html += `<div class="hero">
+
+  // ① 요약: 총자산 + 오늘·총손익 + 주식·현금·고점
+  html += `<div class="card hero" id="hero">
     <div class="label">총자산</div>
     <div class="big">${won(total)}<small>원</small></div>
-    <div class="today ${cls(dayPl)}">오늘 ${signed(dayPl)}원 (${pct(dayBase > 0 ? dayPl / dayBase : null)})</div>
-  </div>
-  <div class="kpis">
-    <div class="kpi"><div class="k">평가손익</div><div class="v ${cls(pl)}">${man(pl)}</div><div class="s ${cls(pl)}">${pct(cost ? pl / cost : null)}</div></div>
-    <div class="kpi"><div class="k">고점 대비</div><div class="v ${cls(total - peak)}">${pct(peak ? total / peak - 1 : null, 1)}</div><div class="s" style="color:var(--ink3)">최고 ${man(peak)}</div></div>
-    <div class="kpi"><div class="k">현금</div><div class="v">${man(cash)}</div><div class="s" style="color:var(--ink3)">비중 ${total ? (cash / total * 100).toFixed(1) : '—'}%</div></div>
+    <div class="pills">
+      <div class="pill ${cls(dayPl)}-bg"><span class="k">오늘 <em>전일 종가 대비</em></span>
+        <b class="${cls(dayPl)}">${signed(dayPl)}원</b><span class="${cls(dayPl)}">${pct(dayRate)}</span></div>
+      <div class="pill ${cls(pl)}-bg"><span class="k">총 평가손익</span>
+        <b class="${cls(pl)}">${signed(pl)}원</b><span class="${cls(pl)}">${pct(cost ? pl / cost : null)}</span></div>
+    </div>
+    <div class="strip">
+      <div><span class="k">주식</span><b>${man(value)}</b><span class="s">${total ? (value / total * 100).toFixed(0) : '—'}%</span></div>
+      <div><span class="k">현금</span><b>${man(cash)}</b><span class="s">${total ? (cash / total * 100).toFixed(0) : '—'}%</span></div>
+      <div><span class="k">고점 대비</span><b class="${cls(total - peak)}">${pct(peak ? total / peak - 1 : null, 1)}</b><span class="s">최고 ${man(peak)}</span></div>
+    </div>
   </div>`;
 
-  // 자산 추이
+  // ② 보유 종목 (가장 자주 보는 곳이라 바로 아래)
+  const sorters = { value: (a, b) => (b.value || 0) - (a.value || 0), day: (a, b) => (b.dayRet ?? -9) - (a.dayRet ?? -9), ret: (a, b) => (b.ret ?? -9) - (a.ret ?? -9) };
+  const list = H.slice().sort(sorters[sortBy] || sorters.value);
+  html += `<section><h2>보유 종목 <span>${H.length}개</span></h2><div class="card">
+    <div class="chips seg">${[['value', '평가금액순'], ['day', '오늘 등락순'], ['ret', '수익률순']].map(([k, t]) =>
+      `<button class="chip${k === sortBy ? ' on' : ''}" onclick="setSort('${k}')">${t}</button>`).join('')}</div>`;
+  html += list.length ? list.map(h => {
+    const w = total ? h.value / total : 0;
+    const usd = h.kind === '해외주식';
+    const px = v => (v == null ? '—' : usd ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : won(v));
+    return `<div class="row">
+      <div class="nm"><span class="tk">${esc(h.ticker)}</span><span class="tag">${usd ? '해외' : '국내'}</span><span class="wt">${(w * 100).toFixed(1)}%</span></div>
+      <div class="val">${won(h.value)}<small>원</small></div>
+      <div class="sub ell">${esc(h.name)}</div>
+      <div class="day ${cls(h.dayRet)}-bg ${cls(h.dayRet)}">${pct(h.dayRet)}</div>
+      <div class="sub ell">${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주' : ''} · ${px(h.avg)} → ${px(h.price)}</div>
+      <div class="sub2 ${cls(h.pl)}">${signed(h.pl)} (${pct(h.ret)})</div>
+      <div class="wbar"><i style="width:${Math.min(100, w * 100).toFixed(1)}%"></i></div>
+    </div>`;
+  }).join('') : '<div class="empty">보유 종목이 없습니다</div>';
+  html += `<div class="note">오늘 등락은 증권사 앱처럼 전일 종가 대비입니다. 국내는 장 시작 전까지 직전 거래일 등락, 해외는 정규장 기준이며 원화 손익은 현재 환율로 환산합니다.</div>`;
+  html += `</div></section>`;
+
+  // ③ 자산 추이
   html += `<section><h2>자산 추이</h2><div class="card">
     <div class="chips">${PERIODS.map(([p]) => `<button class="chip${p === period ? ' on' : ''}" onclick="setPeriod('${p}')">${p}</button>`).join('')}</div>
     <div class="period" id="periodSum"></div>
     <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
   </div></section>`;
-
-  // 보유 종목
-  html += `<section><h2>보유 종목 <span>${H.length}개 · 비중은 총자산 기준</span></h2><div class="card">`;
-  html += H.length ? H.map(h => {
-    const w = total ? h.value / total : 0;
-    const usd = h.kind === '해외주식';
-    return `<div class="row">
-      <div class="nm">${esc(h.ticker)} <span class="tag">${usd ? '해외' : '국내'}</span></div>
-      <div class="val">${won(h.value)}원</div>
-      <div class="sub">${esc(h.name)}</div>
-      <div class="sub2"><span class="${cls(h.dayRet)}">오늘 ${pct(h.dayRet)}</span></div>
-      <div class="sub">${(w * 100).toFixed(1)}% · ${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주' : ''}</div>
-      <div class="sub2 ${cls(h.pl)}">${signed(h.pl)} (${pct(h.ret)})</div>
-      <div class="wbar"><i style="width:${Math.min(100, w * 100).toFixed(1)}%"></i></div>
-    </div>`;
-  }).join('') : '<div class="empty">보유 종목이 없습니다</div>';
-  html += `</div></section>`;
 
   // 목표 비중
   if (d.targets.length) {
@@ -328,24 +382,37 @@ function render(d) {
     html += `</div></section>`;
   }
 
-  // 시장
-  html += `<section><h2>시장</h2><div class="card info">
-    ${d.qqq ? `<div><span class="k">QQQ 200일선</span>${esc(d.qqq)}</div>` : ''}
-    ${d.mood ? `<div><span class="k">시장 심리</span>${esc(d.mood)}</div>` : ''}
-    ${d.fx ? `<div><span class="k">환율</span>${esc(d.fx)}</div>` : ''}
-    ${d.todo ? `<div><span class="k">할 일</span>${esc(d.todo)}</div>` : ''}
-  </div></section>`;
-
   // 현금
   html += `<section><h2>현금 <span>예수금 · 외화 · RP</span></h2><div class="card">` +
     d.cash.map(c => `<div class="cashrow"><div>${esc(c.broker)}<small>${[c.fx ? '외화 ' + man(c.fx) : '', c.rp ? 'RP ' + man(c.rp) : '', c.fxNote && c.fxNote !== '-' ? esc(c.fxNote) : ''].filter(Boolean).join(' · ') || '원화 예수금'}</small></div><b>${won(c.total)}원</b></div>`).join('') +
     `</div></section>`;
+
+  // 시장 (내용이 있을 때만)
+  const info = [['할 일', d.todo], ['QQQ 200일선', d.qqq], ['시장 심리', d.mood], ['환율', d.fx]].filter(x => x[1]);
+  if (info.length) {
+    html += `<section><h2>시장</h2><div class="card info">` +
+      info.map(([k, v]) => `<div><span class="k">${k}</span>${esc(v)}</div>`).join('') + `</div></section>`;
+  }
 
   html += `<div class="foot">조회 전용 · 주문 기능 없음<br>장이 열린 시간에는 5분마다 자동으로 새로 조회됩니다<br>` +
     `<a href="#" onclick="if (confirm('이 기기에 저장된 주소·키·마지막 값을 지우고 처음 설정으로 갈까요?')) resetSetup(); return false;">설정 바꾸기</a></div>`;
   const app = document.getElementById('app');
   app.innerHTML = html; app.hidden = false;
   drawChart();
+  watchHero();
+}
+
+let sortBy = 'value';
+function setSort(k) { sortBy = k; if (DATA) render(DATA); }
+
+// 요약 카드가 화면 밖으로 나가면 위쪽 바에 총자산·오늘 등락을 작게 보여 준다
+let heroObs = null;
+function watchHero() {
+  const hero = document.getElementById('hero'), bar = document.querySelector('header');
+  if (!hero || !('IntersectionObserver' in window)) return;
+  if (heroObs) heroObs.disconnect();
+  heroObs = new IntersectionObserver(([e]) => bar.classList.toggle('scrolled', !e.isIntersecting), { rootMargin: '-60px 0px 0px 0px' });
+  heroObs.observe(hero);
 }
 
 function setPeriod(p) {
