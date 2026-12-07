@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#F2F4F7">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="build" content="2026-12-08b">
 <title>내 계좌</title>
 <!-- 홈 화면에 추가하면 주소창 없이 앱처럼 열림 -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -161,7 +162,7 @@
   section h2 { font-size: 15px; margin-bottom: 8px; }
   /* 시장: 라벨 + 값(· 단위로만 줄바꿈) */
   .mkt { padding: 6px 14px; }
-  .mrow { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .mrow { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
   .mrow:last-child { border-bottom: 0; }
   .mrow .k { font-size: 12px; color: var(--ink3); white-space: nowrap; }
   .mrow .v { font-size: 13px; line-height: 1.45; color: var(--ink); min-width: 0; }
@@ -340,9 +341,11 @@ async function syncNow() {
   if (window.PREVIEW_DATA) { b.textContent = '조회 중…'; setTimeout(() => { b.textContent = '지금 조회'; render(window.PREVIEW_DATA); }, 600); return; }
   if (!CFG || busy) return;
   busy = true; b.disabled = true; b.textContent = '조회 중…';
+  // 증권사 두 곳을 새로 조회하고 시트 계산까지 거쳐서 보통 10~30초 걸린다 → 지난 초를 보여 준다
+  const t0 = Date.now(), tick = setInterval(() => { b.textContent = `조회 중… ${Math.round((Date.now() - t0) / 1000)}초`; }, 1000);
   try { got(await api('sync', 120000)); }
   catch (e) { fail(e); }
-  finally { busy = false; b.disabled = false; b.textContent = '지금 조회'; }
+  finally { clearInterval(tick); busy = false; b.disabled = false; b.textContent = '지금 조회'; }
 }
 
 function fail(e) {
@@ -395,8 +398,8 @@ function render(d) {
     </div>
   </div>`;
 
-  // ② 시장 (할 일·환율·QQQ·심리; 내용이 있을 때만). '·' 사이에서만 줄바꿈되게 조각으로 나눈다
-  const info = [['할 일', d.todo], ['환율', d.fx], ['QQQ 200일', d.qqq], ['시장 심리', d.mood]].filter(x => x[1]);
+  // ② 시장 (환율·QQQ·심리; 내용이 있을 때만). '·' 사이에서만 줄바꿈되게 조각으로 나눈다
+  const info = [['환율', d.fx], ['QQQ 200일', d.qqq], ['시장 심리', d.mood]].filter(x => x[1]);
   const tint = s => esc(s).replace(/([▲▼])/g, m => `<b class="${m === '▲' ? 'up' : 'down'}">${m}</b>`)
     .replace(/(^|[\s(])([+\-−][\d,.]+%?원?)/g, (m, a, n) => `${a}<b class="${/^\+/.test(n) ? 'up' : 'down'}" style="font-weight:600">${n}</b>`);
   if (info.length) {
@@ -428,14 +431,14 @@ function render(d) {
   html += `<div class="note">오늘 = 전일 종가 대비 (국내는 장 시작 전까지 직전 거래일, 해외는 정규장 기준 · 원화 손익은 현재 환율)</div>`;
   html += `</div></section>`;
 
-  // ④ 자산 추이
-  html += `<section><h2>자산 추이</h2><div class="card">
+  // ⑤ 자산 추이 (목표 비중 다음에 붙인다)
+  const chartHtml = `<section><h2>자산 추이</h2><div class="card">
     <div class="chips per">${PERIODS.map(([p]) => `<button class="chip${p === period ? ' on' : ''}" onclick="setPeriod('${p}')">${p}</button>`).join('')}</div>
     <div class="period" id="periodSum"></div>
     <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
   </div></section>`;
 
-  // 목표 비중
+  // ④ 목표 비중 (리밸런싱 판단이라 그래프보다 먼저)
   if (d.targets.length) {
     html += `<section><h2>목표 비중 <span>알림 기준 ±${(d.band * 100).toFixed(1)}%p</span></h2><div class="card">`;
     const scale = Math.min(1, 1 / Math.max(...d.targets.map(t => Math.max(t.current || 0, t.target || 0))) * 0.92);
@@ -450,7 +453,9 @@ function render(d) {
     html += `</div></section>`;
   }
 
-  // 현금
+  html += chartHtml;
+
+  // ⑥ 현금
   html += `<section><h2>현금 <span>예수금 · 외화 · RP</span></h2><div class="card">` +
     d.cash.map(c => `<div class="cashrow"><div>${esc(c.broker)}<small>${[c.fx ? '외화 ' + man(c.fx) : '', c.rp ? 'RP ' + man(c.rp) : '', c.fxNote && c.fxNote !== '-' ? esc(c.fxNote) : ''].filter(Boolean).join(' · ') || '원화 예수금'}</small></div><b>${won(c.total)}원</b></div>`).join('') +
     `</div></section>`;
@@ -543,6 +548,19 @@ function drawChart() {
   hit.addEventListener('touchstart', move, { passive: true }); hit.addEventListener('touchmove', move, { passive: true });
   hit.addEventListener('touchend', leave);
 }
+
+// 홈 화면 앱은 다시 열어도 예전 화면이 메모리에 남아 있을 수 있다 → 돌아올 때 새 화면 파일이 있으면 다시 불러온다
+let buildCheck = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || window.PREVIEW_DATA || Date.now() - buildCheck < 60000) return;
+  buildCheck = Date.now();
+  try {
+    const mine = document.querySelector('meta[name="build"]').content;
+    const html = await (await fetch(location.pathname, { cache: 'no-cache' })).text();
+    const m = html.match(/<meta name="build" content="([^"]+)"/);
+    if (m && m[1] !== mine) location.reload();
+  } catch (e) { /* 오프라인이면 그대로 */ }
+});
 
 window.addEventListener('resize', () => DATA && !document.getElementById('app').hidden && drawChart());
 load();
