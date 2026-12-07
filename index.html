@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#F2F4F7">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="2026-12-08b">
+<meta name="build" content="2026-12-08c">
 <title>내 계좌</title>
 <!-- 홈 화면에 추가하면 주소창 없이 앱처럼 열림 -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -170,7 +170,13 @@
   .mrow .v i { font-style: normal; color: var(--ink3); margin: 0 5px; }
   /* 보유 종목: 3줄, 왼쪽 이름·오른쪽 숫자 */
   .hold { padding: 6px 14px 12px; }
-  .hold .chips.seg { margin: 6px 0 2px; }
+  .hold .hbar { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; }
+  .hold .chips.seg { margin: 0; flex: 1; min-width: 0; gap: 5px; }
+  .hold .chips.seg .chip { padding: 6px 10px; font-size: 12.5px; }
+  .cur { flex: none; display: flex; background: var(--bg); border-radius: 8px; padding: 2px; }
+  .cur button { border: 0; background: transparent; font: inherit; font-size: 12px; color: var(--ink3); padding: 4px 9px; border-radius: 6px; cursor: pointer; }
+  .cur button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(17, 24, 39, .1); }
+  .row .cp { font-weight: 600; color: var(--ink2); }
   .row { grid-template-columns: minmax(0, 1fr) auto; padding: 11px 0 10px; gap: 2px 12px; align-items: center; }
   .row .nm { font-size: 15.5px; gap: 5px; }
   .row .tk { flex: 0 1 auto; }
@@ -410,21 +416,33 @@ function render(d) {
   }
 
   // ③ 보유 종목 (가장 자주 보는 곳)
-  const sorters = { value: (a, b) => (b.value || 0) - (a.value || 0), day: (a, b) => (b.dayRet ?? -9) - (a.dayRet ?? -9), ret: (a, b) => (b.ret ?? -9) - (a.ret ?? -9) };
-  const list = H.slice().sort(sorters[sortBy] || sorters.value);
+  // 정렬: 칩을 누르면 그 기준, 이미 켜진 칩을 다시 누르면 오름·내림 전환. 값이 없는 종목은 늘 맨 뒤
+  const keyOf = { value: h => h.value, day: h => h.dayRet, ret: h => h.ret, pl: h => h.pl, name: h => h.ticker };
+  const kf = keyOf[sortBy] || keyOf.value, dir = sortAsc ? 1 : -1;
+  const list = H.slice().sort((a, b) => {
+    const x = kf(a), y = kf(b);
+    if (x == null || y == null) return (x == null) - (y == null);
+    return (typeof x === 'string' ? x.localeCompare(y, 'ko') : x - y) * dir;
+  });
+  const hasUsd = H.some(h => h.kind === '해외주식');
   html += `<section><h2>보유 종목 <span>${H.length}개</span></h2><div class="card hold">
-    <div class="chips seg">${[['value', '평가금액순'], ['day', '오늘 등락순'], ['ret', '수익률순']].map(([k, t]) =>
-      `<button class="chip${k === sortBy ? ' on' : ''}" onclick="setSort('${k}')">${t}</button>`).join('')}</div>`;
+    <div class="hbar"><div class="chips seg">${[['value', '평가금액'], ['day', '오늘'], ['ret', '수익률'], ['pl', '손익']].map(([k, t]) =>
+      `<button class="chip${k === sortBy ? ' on' : ''}" onclick="setSort('${k}')">${t}${k === sortBy ? (sortAsc ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div>` +
+    (hasUsd ? `<div class="cur" role="group" aria-label="해외주식 가격 단위"><button class="${showKrw ? '' : 'on'}" onclick="setCur(false)">$</button><button class="${showKrw ? 'on' : ''}" onclick="setCur(true)">원</button></div>` : '') +
+    `</div>`;
   html += list.length ? list.map(h => {
     const w = total ? h.value / total : 0;
     const usd = h.kind === '해외주식';
-    const px = v => (v == null ? '—' : usd ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : won(v));
+    // 해외주식을 원화로 볼 때: 평단 = 매입금액(원) ÷ 수량 (산 때 환율), 현재가 = 평가금액(원) ÷ 수량 (지금 환율)
+    const krw = usd && showKrw && h.qty > 0;
+    const avg = krw ? (h.cost != null ? h.cost / h.qty : null) : h.avg, price = krw ? (h.value != null ? h.value / h.qty : null) : h.price;
+    const px = v => (v == null ? '—' : usd && !krw ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : won(v));
     return `<div class="row">
       <div class="nm"><span class="tk">${esc(h.ticker)}</span><span class="tag">${usd ? '해외' : '국내'}</span><span class="wt">${(w * 100).toFixed(1)}%</span></div>
       <div class="val">${won(h.value)}<small>원</small></div>
       <div class="sub ell">${esc(h.name)}</div>
       <div class="sub2 ${cls(h.pl)}">${signed(h.pl)} (${pct(h.ret)})</div>
-      <div class="ln3"><span class="sub">${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주 · ' : ''}${px(h.avg)} → ${px(h.price)}</span>
+      <div class="ln3"><span class="sub">${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주 · ' : ''}평단 ${px(avg)} · 현재 <b class="cp">${px(price)}</b></span>
         <span class="day ${cls(h.dayRet)}-bg ${cls(h.dayRet)}"><em>오늘</em>${pct(h.dayRet)}</span></div>
     </div>`;
   }).join('') : '<div class="empty">보유 종목이 없습니다</div>';
@@ -468,8 +486,16 @@ function render(d) {
   watchHero();
 }
 
-let sortBy = 'value';
-function setSort(k) { sortBy = k; if (DATA) render(DATA); }
+// 보유 종목 보기 설정(정렬·해외주식 단위)은 이 기기에만 기억한다
+const VIEW_LS = 'myAccountView', view = store.get(VIEW_LS) || {};
+let sortBy = view.sortBy || 'value', sortAsc = !!view.sortAsc, showKrw = !!view.showKrw;
+const saveView = () => store.set(VIEW_LS, { sortBy, sortAsc, showKrw });
+function setSort(k) {
+  if (k === sortBy) sortAsc = !sortAsc;
+  else { sortBy = k; sortAsc = k === 'name'; } // 이름은 가나다순, 나머지는 큰 것부터
+  saveView(); if (DATA) render(DATA);
+}
+function setCur(k) { showKrw = k; saveView(); if (DATA) render(DATA); }
 
 // 요약 카드가 화면 밖으로 나가면 위쪽 바에 총자산·오늘 등락을 작게 보여 준다
 let heroObs = null;
