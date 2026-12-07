@@ -139,6 +139,64 @@
   .row .sub2 { white-space: nowrap; }
   .row .day { justify-self: end; font-size: 12.5px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
   .note { font-size: 11px; color: var(--ink3); line-height: 1.5; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+  /* ---- 모바일 다듬기 (375px 기준: 첫 화면에 요약·시장·보유 종목 상위가 들어오게) ---- */
+  .wrap { padding-left: 14px; padding-right: 14px; padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+  header { margin: 0 -14px 6px; padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
+  header h1 { font-size: 18px; }
+  .stamp { font-size: 11.5px; margin-top: 1px; }
+  .card { border-radius: 16px; padding: 14px; }
+  .hero { padding: 16px 14px 12px; }
+  .hero .label { font-size: 12.5px; }
+  .hero .big { font-size: 30px; letter-spacing: -0.8px; margin: 0 0 10px; white-space: nowrap; }
+  .hero .big small { font-size: 16px; }
+  .pill { padding: 9px 11px; min-width: 0; }
+  .pill b { font-size: 15.5px; }
+  .strip { margin-top: 12px; padding-top: 10px; }
+  .strip > div { min-width: 0; padding: 0; }
+  .strip > div + div { padding-left: 10px; }
+  .strip b { font-size: 14.5px; }
+  .strip .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  section { margin-top: 16px; }
+  section h2 { font-size: 15px; margin-bottom: 8px; }
+  /* 시장: 라벨 + 값(· 단위로만 줄바꿈) */
+  .mkt { padding: 6px 14px; }
+  .mrow { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .mrow:last-child { border-bottom: 0; }
+  .mrow .k { font-size: 12px; color: var(--ink3); white-space: nowrap; }
+  .mrow .v { font-size: 13px; line-height: 1.45; color: var(--ink); min-width: 0; }
+  .mrow .v span { white-space: nowrap; display: inline-block; }
+  .mrow .v i { font-style: normal; color: var(--ink3); margin: 0 5px; }
+  /* 보유 종목: 3줄, 왼쪽 이름·오른쪽 숫자 */
+  .hold { padding: 6px 14px 12px; }
+  .hold .chips.seg { margin: 6px 0 2px; }
+  .row { grid-template-columns: minmax(0, 1fr) auto; padding: 11px 0 10px; gap: 2px 12px; align-items: center; }
+  .row .nm { font-size: 15.5px; gap: 5px; }
+  .row .tk { flex: 0 1 auto; }
+  .tag { flex: none; padding: 0 4px; font-size: 10px; line-height: 15px; }
+  .row .wt { flex: none; font-size: 11.5px; }
+  .row .val { font-size: 15.5px; white-space: nowrap; }
+  .row .sub { font-size: 12px; }
+  .row .sub2 { font-size: 12.5px; font-weight: 600; }
+  .row .ln3 { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 1px; }
+  .row .ln3 .sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .day { flex: none; font-size: 12px; padding: 1px 6px; white-space: nowrap; }
+  .row .day em { font-style: normal; font-weight: 500; opacity: .75; margin-right: 3px; }
+  .wbar { display: none; }
+  /* 기간 칩: 6개가 한 줄에 고르게 */
+  .chips.per { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; overflow: visible; }
+  .chips.per .chip { padding: 6px 0; text-align: center; font-size: 12.5px; }
+  .period .pl { white-space: nowrap; }
+  .chart { height: 170px; }
+  .tgt { padding: 9px 0; }
+  .tgt .top { font-size: 13.5px; gap: 8px; white-space: nowrap; }
+  .tgt .top b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cashrow { padding: 9px 0; gap: 10px; align-items: center; }
+  .cashrow > div { min-width: 0; }
+  .cashrow small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cashrow b { white-space: nowrap; font-weight: 600; }
+  .note { margin-top: 2px; }
+  .foot { margin-top: 22px; }
 </style>
 </head>
 <body>
@@ -337,10 +395,21 @@ function render(d) {
     </div>
   </div>`;
 
-  // ② 보유 종목 (가장 자주 보는 곳이라 바로 아래)
+  // ② 시장 (할 일·환율·QQQ·심리; 내용이 있을 때만). '·' 사이에서만 줄바꿈되게 조각으로 나눈다
+  const info = [['할 일', d.todo], ['환율', d.fx], ['QQQ 200일', d.qqq], ['시장 심리', d.mood]].filter(x => x[1]);
+  const tint = s => esc(s).replace(/([▲▼])/g, m => `<b class="${m === '▲' ? 'up' : 'down'}">${m}</b>`)
+    .replace(/(^|[\s(])([+\-−][\d,.]+%?원?)/g, (m, a, n) => `${a}<b class="${/^\+/.test(n) ? 'up' : 'down'}" style="font-weight:600">${n}</b>`);
+  if (info.length) {
+    html += `<section><h2>시장</h2><div class="card mkt">` +
+      info.map(([k, v]) => `<div class="mrow"><span class="k">${k}</span><div class="v">${
+        String(v).split(/\s*·\s*/).map(p => p.replace(/\s{2,}/g, ' ').trim()).filter(Boolean).map(p => `<span>${tint(p)}</span>`).join('<i>·</i>')}</div></div>`).join('') +
+      `</div></section>`;
+  }
+
+  // ③ 보유 종목 (가장 자주 보는 곳)
   const sorters = { value: (a, b) => (b.value || 0) - (a.value || 0), day: (a, b) => (b.dayRet ?? -9) - (a.dayRet ?? -9), ret: (a, b) => (b.ret ?? -9) - (a.ret ?? -9) };
   const list = H.slice().sort(sorters[sortBy] || sorters.value);
-  html += `<section><h2>보유 종목 <span>${H.length}개</span></h2><div class="card">
+  html += `<section><h2>보유 종목 <span>${H.length}개</span></h2><div class="card hold">
     <div class="chips seg">${[['value', '평가금액순'], ['day', '오늘 등락순'], ['ret', '수익률순']].map(([k, t]) =>
       `<button class="chip${k === sortBy ? ' on' : ''}" onclick="setSort('${k}')">${t}</button>`).join('')}</div>`;
   html += list.length ? list.map(h => {
@@ -351,18 +420,17 @@ function render(d) {
       <div class="nm"><span class="tk">${esc(h.ticker)}</span><span class="tag">${usd ? '해외' : '국내'}</span><span class="wt">${(w * 100).toFixed(1)}%</span></div>
       <div class="val">${won(h.value)}<small>원</small></div>
       <div class="sub ell">${esc(h.name)}</div>
-      <div class="day ${cls(h.dayRet)}-bg ${cls(h.dayRet)}">${pct(h.dayRet)}</div>
-      <div class="sub ell">${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주' : ''} · ${px(h.avg)} → ${px(h.price)}</div>
       <div class="sub2 ${cls(h.pl)}">${signed(h.pl)} (${pct(h.ret)})</div>
-      <div class="wbar"><i style="width:${Math.min(100, w * 100).toFixed(1)}%"></i></div>
+      <div class="ln3"><span class="sub">${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주 · ' : ''}${px(h.avg)} → ${px(h.price)}</span>
+        <span class="day ${cls(h.dayRet)}-bg ${cls(h.dayRet)}"><em>오늘</em>${pct(h.dayRet)}</span></div>
     </div>`;
   }).join('') : '<div class="empty">보유 종목이 없습니다</div>';
-  html += `<div class="note">오늘 등락은 증권사 앱처럼 전일 종가 대비입니다. 국내는 장 시작 전까지 직전 거래일 등락, 해외는 정규장 기준이며 원화 손익은 현재 환율로 환산합니다.</div>`;
+  html += `<div class="note">오늘 = 전일 종가 대비 (국내는 장 시작 전까지 직전 거래일, 해외는 정규장 기준 · 원화 손익은 현재 환율)</div>`;
   html += `</div></section>`;
 
-  // ③ 자산 추이
+  // ④ 자산 추이
   html += `<section><h2>자산 추이</h2><div class="card">
-    <div class="chips">${PERIODS.map(([p]) => `<button class="chip${p === period ? ' on' : ''}" onclick="setPeriod('${p}')">${p}</button>`).join('')}</div>
+    <div class="chips per">${PERIODS.map(([p]) => `<button class="chip${p === period ? ' on' : ''}" onclick="setPeriod('${p}')">${p}</button>`).join('')}</div>
     <div class="period" id="periodSum"></div>
     <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
   </div></section>`;
@@ -386,13 +454,6 @@ function render(d) {
   html += `<section><h2>현금 <span>예수금 · 외화 · RP</span></h2><div class="card">` +
     d.cash.map(c => `<div class="cashrow"><div>${esc(c.broker)}<small>${[c.fx ? '외화 ' + man(c.fx) : '', c.rp ? 'RP ' + man(c.rp) : '', c.fxNote && c.fxNote !== '-' ? esc(c.fxNote) : ''].filter(Boolean).join(' · ') || '원화 예수금'}</small></div><b>${won(c.total)}원</b></div>`).join('') +
     `</div></section>`;
-
-  // 시장 (내용이 있을 때만)
-  const info = [['할 일', d.todo], ['QQQ 200일선', d.qqq], ['시장 심리', d.mood], ['환율', d.fx]].filter(x => x[1]);
-  if (info.length) {
-    html += `<section><h2>시장</h2><div class="card info">` +
-      info.map(([k, v]) => `<div><span class="k">${k}</span>${esc(v)}</div>`).join('') + `</div></section>`;
-  }
 
   html += `<div class="foot">조회 전용 · 주문 기능 없음<br>장이 열린 시간에는 5분마다 자동으로 새로 조회됩니다<br>` +
     `<a href="#" onclick="if (confirm('이 기기에 저장된 주소·키·마지막 값을 지우고 처음 설정으로 갈까요?')) resetSetup(); return false;">설정 바꾸기</a></div>`;
