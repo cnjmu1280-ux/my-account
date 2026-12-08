@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#F2F4F7">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="2026-12-08d">
+<meta name="build" content="2026-12-08e">
 <title>내 계좌</title>
 <!-- 홈 화면에 추가하면 주소창 없이 앱처럼 열림 -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -452,7 +452,7 @@ function render(d) {
         <span class="day ${cls(h.dayRet)}-bg ${cls(h.dayRet)}"><em>오늘</em>${pct(h.dayRet)}</span></div>
     </div>`;
   }).join('') : '<div class="empty">보유 종목이 없습니다</div>';
-  html += `<div class="note">오늘 = 전일 종가 대비 (국내는 장 시작 전까지 직전 거래일, 해외는 정규장 기준 · 원화 손익은 현재 환율)</div>`;
+  html += `<div class="note">오늘 = 전일 종가 대비 (국내는 장 시작 전까지 직전 거래일, 해외는 주간거래 시간엔 주간거래 가격 · 원화 손익은 현재 환율)</div>`;
   html += `</div></section>`;
 
   // ⑤ 자산 추이 (목표 비중 다음에 붙인다)
