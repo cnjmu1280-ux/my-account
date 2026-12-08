@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#F2F4F7">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="2026-12-08e">
+<meta name="build" content="2026-12-08f">
 <title>내 계좌</title>
 <!-- 홈 화면에 추가하면 주소창 없이 앱처럼 열림 -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -447,7 +447,11 @@ function render(d) {
       <div class="nm"><span class="tk">${esc(h.ticker)}</span><span class="tag">${usd ? '해외' : '국내'}</span><span class="wt">${(w * 100).toFixed(1)}%</span></div>
       <div class="val">${won(h.value)}<small>원</small></div>
       <div class="sub ell">${esc(h.name)}</div>
-      <div class="sub2 ${cls(h.pl)}">${signed(h.pl)} (${pct(h.ret)})</div>
+      ${usd && !krw && h.avg > 0 && h.price > 0 && h.qty > 0
+        // 달러로 볼 때: 주가만의 손익·수익률 (증권사 앱 달러 화면과 같음, 환율 변동 빠짐)
+        ? (() => { const u = (h.price - h.avg) * h.qty, r = h.price / h.avg - 1;
+            return `<div class="sub2 ${cls(u)}">${u > 0 ? '+' : u < 0 ? '−' : ''}$${Math.abs(u).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${pct(r)})</div>`; })()
+        : `<div class="sub2 ${cls(h.pl)}">${signed(h.pl)} (${pct(h.ret)})</div>`}
       <div class="ln3"><span class="sub">${h.qty != null ? h.qty.toLocaleString('ko-KR') + '주 · ' : ''}평단 ${px(avg)} · 현재 <b class="cp">${px(price)}</b></span>
         <span class="day ${cls(h.dayRet)}-bg ${cls(h.dayRet)}"><em>오늘</em>${pct(h.dayRet)}</span></div>
     </div>`;
